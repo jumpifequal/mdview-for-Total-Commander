@@ -240,6 +240,15 @@ The `ReleaseXP|Win32` configuration targets `_WIN32_WINNT=0x0501`. Install the *
 
 The project also includes `resource.rc` and `resource.h`, so the Win32, x64, and XP binaries embed Windows file version metadata directly.
 
+### Standalone MDViewer
+
+Build `MDViewer/MDViewer.sln` with the Visual Studio C++ desktop tools in `Release|x64` or `Release|Win32`.
+
+- Pass a `.md` file path to `MDViewer.exe`, drag a file onto the window, or use **Open** (`Ctrl+O`).
+- Press `Esc` to close the viewer.
+- Keep the `Themes` folder beside the executable for additional color palettes.
+- For 32-bit Windows XP SP3, build `ReleaseXP|Win32` with `v141_xp`. The output is `MDViewer/Win32/ReleaseXP/MDViewer.exe`, and Mermaid blocks appear as fenced source.
+
 ## Preparing and Publishing a Release
 
 Run these commands on a supported Windows build machine with a standard user account.

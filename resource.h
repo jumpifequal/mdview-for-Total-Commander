@@ -7,4 +7,8 @@
 #define VER_PRODUCTVERSION              VER_FILEVERSION
 #define VER_PRODUCTVERSION_STR          VER_FILEVERSION_STR
 
+#define IDI_MDVIEWER                    101
+#define IDI_THEME_SUN                   102
+#define IDI_THEME_MOON                  103
+
 #endif // RESOURCE_H_INCLUDED

@@ -1,6 +1,12 @@
 #include <windows.h>
 #include "resource.h"
 
+#ifdef MDVIEW_STANDALONE
+IDI_MDVIEWER ICON "MDViewer.ico"
+IDI_THEME_SUN ICON "ThemeSun.ico"
+IDI_THEME_MOON ICON "ThemeMoon.ico"
+#endif
+
 /////////////////////////////////////////////////////////////////////////////
 //
 // Version Information resources
@@ -9,26 +15,37 @@ VS_VERSION_INFO VERSIONINFO
     FILEVERSION VER_FILEVERSION
     PRODUCTVERSION VER_PRODUCTVERSION
     FILEOS          VOS_NT_WINDOWS32
+#ifdef MDVIEW_STANDALONE
+    FILETYPE        VFT_APP
+#else
     FILETYPE        VFT_DLL
+#endif
     FILESUBTYPE     VFT2_UNKNOWN
     BEGIN
         BLOCK "StringFileInfo"
         BEGIN
             BLOCK "040904B0"
             BEGIN
+#ifdef MDVIEW_STANDALONE
+                VALUE "OriginalFilename", "MDViewer.exe"
+                VALUE "ProductName", "MDViewer"
+                VALUE "InternalName", "MDViewer"
+                VALUE "FileDescription", "Markdown Viewer"
+#else
 #ifdef _WIN64
                 VALUE "OriginalFilename", "mdview.wlx64"
 #else
                 VALUE "OriginalFilename", "mdview.wlx"
 #endif
-                VALUE "LegalCopyright", "Copyright \xA9 Nigurrath, 2026"
-                VALUE "ProductVersion", VER_PRODUCTVERSION_STR
                 VALUE "ProductName", "Markdown Viewer Lister Plugin"
                 VALUE "InternalName", "MDView"
-                VALUE "CompanyName", ""
                 VALUE "Comments", "Markdown Viewer Lister Plugin for Total Commander"
-                VALUE "FileVersion", VER_FILEVERSION_STR
                 VALUE "FileDescription", "Markdown Viewer Lister Plugin for Total Commander"
+#endif // MDVIEW_STANDALONE
+                VALUE "LegalCopyright", "Copyright \xA9 Nigurrath, 2026"
+                VALUE "ProductVersion", VER_PRODUCTVERSION_STR
+                VALUE "CompanyName", ""
+                VALUE "FileVersion", VER_FILEVERSION_STR
             END
         END
         BLOCK "VarFileInfo"
