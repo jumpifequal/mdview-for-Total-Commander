@@ -875,6 +875,12 @@ static LRESULT CALLBACK IEServerSubclassProc(HWND hwnd, UINT msg, WPARAM wP, LPA
         d->ctrlWheelRemainder = 0;
     }
     if (msg == WM_KEYDOWN) {
+#ifdef MDVIEW_STANDALONE
+        if (wP == VK_ESCAPE) {
+            forward_key_to_lister(hwnd, wP, lP);
+            return 0;
+        }
+#endif
         MDViewHtmlState st;
         int hasState = get_html_state(d, &st);
         if (hasState) d->viewMode=(ViewMode)st.viewMode;
@@ -6226,12 +6232,15 @@ static LRESULT CALLBACK ContainerWndProc(HWND hwnd, UINT msg, WPARAM wP, LPARAM 
     return DefWindowProcW(hwnd,msg,wP,lP);
 }
 
-/* --- DLL Entry --- */
-
+#ifdef MDVIEW_STANDALONE
+#define MDVIEW_WLX_EXPORT
+#else
+#define MDVIEW_WLX_EXPORT __declspec(dllexport)
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID res) {
     if(reason==DLL_PROCESS_ATTACH){g_hInstance=hInst;DisableThreadLibraryCalls(hInst);}
     return TRUE;
 }
+#endif
 
 /* Force IE11 edge mode for embedded WebBrowser control */
 static void ensure_ie11_emulation(void) {
@@ -6251,7 +6260,10 @@ static void ensure_ie11_emulation(void) {
 
 /* --- TC Lister Plugin Exports --- */
 
-__declspec(dllexport) HWND __stdcall ListLoad(HWND pw, char* file, int flags) {
+MDVIEW_WLX_EXPORT HWND __stdcall ListLoad(HWND pw, char* file, int flags) {
+#ifdef MDVIEW_STANDALONE
+    g_hInstance = GetModuleHandleW(NULL);
+#endif
     ensure_ie11_emulation();
     load_settings();
 
@@ -6306,7 +6318,9 @@ __declspec(dllexport) HWND __stdcall ListLoad(HWND pw, char* file, int flags) {
         WS_CHILD|WS_VISIBLE|WS_CLIPCHILDREN,0,0,rc.right,rc.bottom,pw,NULL,g_hInstance,NULL);
     if(!hwnd){free(full); free(md); return NULL;}
 
+#ifndef MDVIEW_STANDALONE
     OleInitialize(NULL);
+#endif
     MDViewData* data=(MDViewData*)calloc(1,sizeof(MDViewData));
     if (!data) {
         free(full);
@@ -6336,6 +6350,9 @@ __declspec(dllexport) HWND __stdcall ListLoad(HWND pw, char* file, int flags) {
 
     layout_views(data);
     IWebBrowser2_put_Silent(data->pBrowser, VARIANT_TRUE);
+#ifdef MDVIEW_STANDALONE
+    IWebBrowser2_put_RegisterAsDropTarget(data->pBrowser, VARIANT_FALSE);
+#endif
     navigate_to_html(data->pBrowser,full); free(full);
 
     IOleObject_DoVerb(data->pOleObj, OLEIVERB_UIACTIVATE, NULL,
@@ -6357,7 +6374,7 @@ __declspec(dllexport) HWND __stdcall ListLoad(HWND pw, char* file, int flags) {
     return hwnd;
 }
 
-__declspec(dllexport) HWND __stdcall ListLoadW(HWND pw, WCHAR* file, int flags) {
+MDVIEW_WLX_EXPORT HWND __stdcall ListLoadW(HWND pw, WCHAR* file, int flags) {
     if (!file) return NULL;
 
     int len=WideCharToMultiByte(CP_UTF8,0,file,-1,NULL,0,NULL,NULL);
@@ -6376,9 +6393,9 @@ __declspec(dllexport) HWND __stdcall ListLoadW(HWND pw, WCHAR* file, int flags) 
     return r;
 }
 
-__declspec(dllexport) void __stdcall ListCloseWindow(HWND w) { DestroyWindow(w); }
+MDVIEW_WLX_EXPORT void __stdcall ListCloseWindow(HWND w) { DestroyWindow(w); }
 
-__declspec(dllexport) int __stdcall ListLoadNext(HWND pw, HWND lw, char* file, int flags) {
+MDVIEW_WLX_EXPORT int __stdcall ListLoadNext(HWND pw, HWND lw, char* file, int flags) {
     MDViewData* d = (MDViewData*)mdview_get_window_ptr(lw, GWLP_USERDATA);
     (void)pw;
     int previousFlags, result;
@@ -6390,7 +6407,7 @@ __declspec(dllexport) int __stdcall ListLoadNext(HWND pw, HWND lw, char* file, i
     return result;
 }
 
-__declspec(dllexport) int __stdcall ListLoadNextW(HWND pw, HWND lw, WCHAR* file, int flags) {
+MDVIEW_WLX_EXPORT int __stdcall ListLoadNextW(HWND pw, HWND lw, WCHAR* file, int flags) {
     int len;
     char* u;
     int rc;
@@ -6408,7 +6425,7 @@ __declspec(dllexport) int __stdcall ListLoadNextW(HWND pw, HWND lw, WCHAR* file,
     return rc;
 }
 
-__declspec(dllexport) void __stdcall ListGetDetectString(char* ds, int mx) {
+MDVIEW_WLX_EXPORT void __stdcall ListGetDetectString(char* ds, int mx) {
     strncpy_s(ds, (size_t)mx, "EXT=\"MD\" | EXT=\"MARKDOWN\" | EXT=\"MKD\" | EXT=\"MKDN\"", _TRUNCATE);
 }
 
@@ -6417,7 +6434,7 @@ __declspec(dllexport) void __stdcall ListGetDetectString(char* ds, int mx) {
    If we return LISTPLUGIN_ERROR here, TC shows "Not found" immediately.
    We map TC's search calls to the internal JS highlighter-based search.
 */
-__declspec(dllexport) int __stdcall ListSearchText(HWND w, char* searchString, int searchParameter) {
+MDVIEW_WLX_EXPORT int __stdcall ListSearchText(HWND w, char* searchString, int searchParameter) {
     MDViewData* d = (MDViewData*)mdview_get_window_ptr(w, GWLP_USERDATA);
     if (!d || !d->pBrowser) return LISTPLUGIN_ERROR;
 
@@ -6453,7 +6470,7 @@ __declspec(dllexport) int __stdcall ListSearchText(HWND w, char* searchString, i
     return LISTPLUGIN_OK;
 }
 
-__declspec(dllexport) int __stdcall ListSearchTextW(HWND w, WCHAR* searchString, int searchParameter) {
+MDVIEW_WLX_EXPORT int __stdcall ListSearchTextW(HWND w, WCHAR* searchString, int searchParameter) {
     MDViewData* d = (MDViewData*)mdview_get_window_ptr(w, GWLP_USERDATA);
     if (!d || !d->pBrowser) return LISTPLUGIN_ERROR;
 
@@ -6473,7 +6490,7 @@ __declspec(dllexport) int __stdcall ListSearchTextW(HWND w, WCHAR* searchString,
     js_find_step(d, backwards);
     return LISTPLUGIN_OK;
 }
-__declspec(dllexport) int __stdcall ListSendCommand(HWND w, int c, int p) {
+MDVIEW_WLX_EXPORT int __stdcall ListSendCommand(HWND w, int c, int p) {
     MDViewData* d = (MDViewData*)mdview_get_window_ptr(w, GWLP_USERDATA);
     if (!d) return LISTPLUGIN_ERROR;
 
@@ -6511,7 +6528,7 @@ __declspec(dllexport) int __stdcall ListSendCommand(HWND w, int c, int p) {
     return LISTPLUGIN_ERROR;
 }
 
-__declspec(dllexport) int __stdcall ListPrint(HWND w, char* fileToPrint, char* defPrinter, int printFlags, RECT* margins) {
+MDVIEW_WLX_EXPORT int __stdcall ListPrint(HWND w, char* fileToPrint, char* defPrinter, int printFlags, RECT* margins) {
     MDViewData* d = (MDViewData*)mdview_get_window_ptr(w, GWLP_USERDATA);
     (void)fileToPrint;
     (void)defPrinter;
@@ -6523,7 +6540,7 @@ __declspec(dllexport) int __stdcall ListPrint(HWND w, char* fileToPrint, char* d
     return LISTPLUGIN_OK;
 }
 
-__declspec(dllexport) void __stdcall ListSetDefaultParams(ListDefaultParamStruct* p) {
+MDVIEW_WLX_EXPORT void __stdcall ListSetDefaultParams(ListDefaultParamStruct* p) {
     if (p) g_hasListerHost=1;
     if (p && p->DefaultIniName[0]) {
         strncpy_s(g_iniPath, MAX_PATH, p->DefaultIniName, _TRUNCATE);

@@ -227,6 +227,7 @@ try {
             'mdview.c', 'mdview.def', 'mdview.sln', 'mdview.vcxproj', 'mdview.vcxproj.filters',
             'mdview_autolink.inc', 'mdview_encoding.inc', 'mdview_highlight.inc', 'mdview_math.inc', 'mdview_theme.inc',
             'resource.h', 'resource.rc', 'pluginst.inf',
+            'MDViewer/MDViewer.sln', 'MDViewer/MDViewer.vcxproj', 'MDViewer/src/main.cpp', 'MDViewer/MDViewer.ico',
             'build_x32.bat', 'build_x64.bat', 'publishme.bat', 'tools/mdview-release.ps1'
         ) + $sampleFiles
         foreach ($folder in @('Themes', 'Screenshots')) {

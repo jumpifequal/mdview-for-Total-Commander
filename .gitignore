@@ -12,6 +12,9 @@
 /WLXHarness/Debug/
 /WLXHarness/Release/
 /WLXHarness/WLXHarness/
+/MDViewer/.vs/
+/MDViewer/Win32/
+/MDViewer/x64/
 /debug_sync_MANUAL_TEST_BENCH_SYNC.html
 /handoff.md
 *.obj
