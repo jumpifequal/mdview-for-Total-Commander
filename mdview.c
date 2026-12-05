@@ -13,7 +13,7 @@
  *   Ctrl+G             Go to top
  *   Ctrl+A             Select all text in the active view
  *   Ctrl+C             Copy text to clipboard (HTML if focus is in rendered view, raw markdown if focus is in text view)
- *   Escape             Close find bar / TOC / help
+ *   Escape             Close find bar / help (TOC too unless Keep is on)
  *   Ctrl+M             Toggle split view (Markdown render + raw text side by side)
  *   Ctrl+1 / Ctrl+2    Preview / Code
  *   Ctrl+W             Toggle source word wrap
@@ -148,9 +148,11 @@ typedef struct {
     wchar_t rawFontName[64]; /* raw text font name */
     wchar_t themeFile[2][MAX_PATH];
     int wordWrap;
+    int tocVisible;     /* 0 or 1; current view only, not saved */
+    int tocPersistent;  /* 0 or 1; saved; opens the TOC on load and survives Esc */
 } MDVSettings;
 
-static MDVSettings g_settings = { MDVIEW_ZOOM_DEFAULT, 0, 0, 0, MDVIEW_RAW_FONT_PT, MDVIEW_RAW_FONT_NAME, {{0}}, 0 };
+static MDVSettings g_settings = { MDVIEW_ZOOM_DEFAULT, 0, 0, 0, MDVIEW_RAW_FONT_PT, MDVIEW_RAW_FONT_NAME, {{0}}, 0, 0, 0 };
 
 static unsigned g_paletteRevision;
 
@@ -172,9 +174,12 @@ static void load_settings(void) {
             ++g_paletteRevision;
         }
     }
-    g_settings.maxWidth = 0;
+    g_settings.maxWidth = GetPrivateProfileIntA("MDView", "MaxWidth", 0, g_iniPath);
+    if (g_settings.maxWidth < 0) g_settings.maxWidth = 0;
     g_settings.lineNums = GetPrivateProfileIntA("MDView", "LineNumbers", 0, g_iniPath);
     g_settings.wordWrap = GetPrivateProfileIntA("MDView","WordWrap",0,g_iniPath)!=0;
+    g_settings.tocPersistent = GetPrivateProfileIntA("MDView", "TOCPersistent", 0, g_iniPath)!=0;
+    g_settings.tocVisible = g_settings.tocPersistent;
     g_settings.rawFontSize = GetPrivateProfileIntA("MDView", "RawFontSize", MDVIEW_RAW_FONT_PT, g_iniPath);
     char fontNameA[64];
     GetPrivateProfileStringA("MDView", "RawFontName", MDVIEW_RAW_FONT_NAME_A, fontNameA, sizeof(fontNameA), g_iniPath);
@@ -633,6 +638,7 @@ typedef struct {
     int darkMode;
     int findVisible;
     int tocVisible;
+    int tocPersistent;
     int helpVisible;
     int hasMatches;
     int editableActive;
@@ -650,22 +656,32 @@ static int get_html_state(MDViewData* d, MDViewHtmlState* st) {
         L"ed=(!!a&&((a.tagName==='INPUT')||(a.tagName==='TEXTAREA')||a.isContentEditable));"
         L"document.title='MDVSTATE:'+fs+','+mw+','+ln+','+(document.body.className.indexOf('dark')>=0?1:0)+','+"
         L"((fb&&fb.className.indexOf('on')>=0)?1:0)+','+((toc&&toc.className.indexOf('on')>=0)?1:0)+','+"
-        L"((h&&h.className.indexOf('on')>=0)?1:0)+','+((typeof fm!=='undefined'&&fm&&fm.length)?1:0)+','+(ed?1:0)+','+mdvViewMode+','+mdvWordWrap;})();");
+        L"((h&&h.className.indexOf('on')>=0)?1:0)+','+((typeof fm!=='undefined'&&fm&&fm.length)?1:0)+','+(ed?1:0)+','+mdvViewMode+','+mdvWordWrap+','+"
+        L"((document.getElementById('mdv-toc-persist')&&document.getElementById('mdv-toc-persist').checked)?1:0);})();");
     if (!get_document_title_utf8(d->pBrowser, t, (int)sizeof(t))) return 0;
     if (strncmp(t, "MDVSTATE:", 9) != 0) return 0;
-    return sscanf_s(t + 9, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+    return sscanf_s(t + 9, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
         &st->fontSize, &st->maxWidth, &st->lineNums, &st->darkMode,
         &st->findVisible, &st->tocVisible, &st->helpVisible,
-        &st->hasMatches, &st->editableActive, &st->viewMode, &st->wordWrap) == 11;
+        &st->hasMatches, &st->editableActive, &st->viewMode, &st->wordWrap,
+        &st->tocPersistent) == 12;
 }
 
-static void close_html_overlays(MDViewData* d) {
+static void close_html_overlays(MDViewData* d, int keepToc) {
     if (!d || !d->pBrowser) return;
-    exec_js(d->pBrowser,
-        L"(function(){var toc=document.getElementById('mdv-toc'),h=document.getElementById('mdv-help');"
-        L"if(typeof hf==='function')hf();"
-        L"else{var fb=document.getElementById('mdv-fb');if(fb)fb.className='';if(typeof cf==='function')cf();}"
-        L"if(toc)toc.className='';if(document.body)document.body.style.marginRight='0';if(h)h.className='';})();");
+    if (keepToc) {
+        exec_js(d->pBrowser,
+            L"(function(){var h=document.getElementById('mdv-help');"
+            L"if(typeof hf==='function')hf();"
+            L"else{var fb=document.getElementById('mdv-fb');if(fb)fb.className='';if(typeof cf==='function')cf();}"
+            L"if(h)h.className='';})();");
+    } else {
+        exec_js(d->pBrowser,
+            L"(function(){var toc=document.getElementById('mdv-toc'),h=document.getElementById('mdv-help');"
+            L"if(typeof hf==='function')hf();"
+            L"else{var fb=document.getElementById('mdv-fb');if(fb)fb.className='';if(typeof cf==='function')cf();}"
+            L"if(toc)toc.className='';if(document.body)document.body.style.marginRight='0';if(h)h.className='';})();");
+    }
 }
 
 static HWND get_root_parent(HWND hwnd) {
@@ -946,8 +962,8 @@ static LRESULT CALLBACK IEServerSubclassProc(HWND hwnd, UINT msg, WPARAM wP, LPA
         
         /* Escape: the IE control eats it, so forward to TC's lister parent */
         if (wP == VK_ESCAPE) {
-            if (hasState && (st.findVisible || st.tocVisible || st.helpVisible)) {
-                close_html_overlays(d);
+            if (hasState && (st.findVisible || st.helpVisible || (st.tocVisible && !st.tocPersistent))) {
+                close_html_overlays(d, st.tocPersistent);
                 return 0;
             }
             HWND parent = GetParent(GetParent(GetParent(hwnd))); /* IE_Server -> Shell DocObj -> Shell Embed -> our container -> TC lister */
@@ -3147,6 +3163,9 @@ static void build_css(StrBuf* sb) {
     "#mdv-toc-t{padding:0 16px 12px;font-size:1.08em;font-weight:700;color:#1a1a1a;"
     "border-bottom:1px solid #e1e4e8;margin-bottom:8px}"
     "body.dark #mdv-toc-t{color:#e0e0e0;border-bottom-color:#404040}"
+    "#mdv-toc-keep{float:right;font-size:.85em;font-weight:400;color:#57606a;cursor:pointer;white-space:nowrap}"
+    "body.dark #mdv-toc-keep{color:#aaa}"
+    "#mdv-toc-keep input{margin:0 4px 0 0;vertical-align:middle}"
     ".ti{display:block;padding:4px 16px;color:#24292e;text-decoration:none;cursor:pointer;border-left:3px solid transparent;font-size:1em;line-height:1.4}"
     "body.dark .ti{color:#d4d4d4}"
     ".ti:hover{background:#ebeef1;border-left-color:#0366d6}"
@@ -3226,8 +3245,8 @@ static void build_css(StrBuf* sb) {
 static void build_js(StrBuf* sb, ViewMode view, int wrap) {
     /* Initial values from settings */
     char init[256];
-    _snprintf(init,sizeof(init),"<script>var fs=%d,mw=%d,ln=%d,tt=null,mdvInitialView=%d,mdvWordWrap=%d,mdvRawFont=%d,zmin=%d,zmax=%d,zdef=%d,zstep=%d;",
-              g_settings.fontSize,g_settings.maxWidth,g_settings.lineNums,view,wrap,g_settings.rawFontSize,
+    _snprintf(init,sizeof(init),"<script>var fs=%d,mw=%d,ln=%d,tt=null,mdvInitialView=%d,mdvWordWrap=%d,mdvTocOn=%d,mdvTocPersistent=%d,mdvTocWasOn=0,mdvRawFont=%d,zmin=%d,zmax=%d,zdef=%d,zstep=%d;",
+              g_settings.fontSize,g_settings.maxWidth,g_settings.lineNums,view,wrap,g_settings.tocVisible,g_settings.tocPersistent,g_settings.rawFontSize,
               MDVIEW_ZOOM_MIN,MDVIEW_ZOOM_MAX,MDVIEW_ZOOM_DEFAULT,MDVIEW_ZOOM_STEP);
     sb_append(sb, init);
 
@@ -3672,7 +3691,8 @@ static void build_js(StrBuf* sb, ViewMode view, int wrap) {
     "mdvRawSelStart=mdvRawSelEnd=-1;mdvRawDragging=mdvRenderDragging=0;mdvRestorePaneSelectability();"
     "c=(b.className||'').replace(/\\b(?:mdv-split|mdv-code)\\b/g,'').replace(/^\\s+|\\s+$/g,'');"
     "b.className=c+(mode===2?' mdv-split':mode===1?' mdv-code':'');"
-    "if(mode===1){toc=document.getElementById('mdv-toc');if(toc)toc.className='';b.style.marginRight='0';}"
+    "if(mode===1){toc=document.getElementById('mdv-toc');mdvTocWasOn=!!(toc&&toc.className.indexOf('on')>=0);if(toc)toc.className='';b.style.marginRight='0';}"
+    "else if(old===1&&mdvTocPersistent&&mdvTocWasOn){ttoc();}"
     "mdvSourceZoom();"
     "if(mode!==1){if(old===1)initMermaid();syncMermaidTypography();fitImages();}"
     "if(mode!==0){r.scrollTop=mdvSourceY;r.scrollLeft=mdvWordWrap?0:mdvSourceX;}"
@@ -5855,7 +5875,7 @@ static void build_js(StrBuf* sb, ViewMode view, int wrap) {
     "if(k===112||(c&&k===191)){pd(e);th();return false}"
     "if(k===118){pd(e);return f7f()}"
     "if(k===114){pd(e);return hkf(e.shiftKey?1:0)}"
-    "if(k===27){hf();document.getElementById('mdv-toc').className='';document.body.style.marginRight='0';"
+    "if(k===27){hf();if(!mdvTocPersistent){document.getElementById('mdv-toc').className='';document.body.style.marginRight='0';}"
     "document.getElementById('mdv-help').className='';return false}"
     "};"
 
@@ -5882,6 +5902,8 @@ static void build_js(StrBuf* sb, ViewMode view, int wrap) {
     "if(ln){ln=0;tl();}"
     "if(document.documentMode&&document.documentMode<10)document.body.className+=' mdv-legacy-wrap';"
     "mdvApplyWrap();mdvSetView(mdvInitialView);"
+    "var tpb=document.getElementById('mdv-toc-persist');if(tpb)tpb.checked=!!mdvTocPersistent;"
+    "if(mdvTocOn)ttoc();"
     "usv();"
     "ucc();"
     "up()};"
@@ -5912,7 +5934,9 @@ static const char* get_ui(void) {
     "<div id=\"mdv-char\"></div>"
     "<div id=\"mdv-raw-char\"></div>"
     "<div id=\"mdv-status\"></div>"
-    "<div id=\"mdv-toc\"><div id=\"mdv-toc-t\">Table of Contents</div></div>"
+    "<div id=\"mdv-toc\"><div id=\"mdv-toc-t\">Table of Contents"
+    "<label id=\"mdv-toc-keep\" title=\"Keep the table of contents open; Esc closes the viewer\">"
+    "<input type=\"checkbox\" id=\"mdv-toc-persist\" onchange=\"mdvTocPersistent=this.checked?1:0;this.blur()\">Keep</label></div></div>"
     "<div id=\"mdv-toast\"></div>"
     "<div id=\"mdv-help\">"
     "<button id=\"mdv-help-close\" onclick=\"th()\" aria-label=\"Close\">&times;</button>"
@@ -5946,7 +5970,7 @@ static const char* get_ui(void) {
     "<div class=\"hrow\"><span>Open find / next result</span><span class=\"hkeys\"><span class=\"kc\">F7</span></span></div>"
     "<div class=\"help-sep\"></div>"
 
-    "<div class=\"hrow\"><span>Close find / TOC / help</span><span class=\"hkeys\"><span class=\"kc\">Esc</span></span></div>"
+    "<div class=\"hrow\"><span>Close find / help; TOC unless Keep</span><span class=\"hkeys\"><span class=\"kc\">Esc</span></span></div>"
     "<div class=\"hrow\"><span>This help</span><span class=\"hkeys\"><span class=\"kc\">F1</span></span></div>"
     "<div class=\"help-sep\"></div>"
 
@@ -6107,35 +6131,22 @@ static BOOL CALLBACK FindIEServerProc(HWND hwnd, LPARAM lParam) {
 }
 
 /* Read current JS state and save to INI */
-static void save_current_settings(IWebBrowser2* pB) {
-    if (!pB || !g_iniPath[0]) return;
-    /* Read values from JS globals via execScript + document.title hack */
-    exec_js(pB, L"document.title=''+fs+','+mw+','+ln+','+mdvWordWrap");
-    /* Now read the title back */
-    IDispatch* pDisp = NULL;
-    IWebBrowser2_get_Document(pB, &pDisp);
-    if (!pDisp) return;
-    IHTMLDocument2* pDoc = NULL;
-    IDispatch_QueryInterface(pDisp, &IID_IHTMLDocument2, (void**)&pDoc);
-    IDispatch_Release(pDisp);
-    if (!pDoc) return;
-    BSTR bTitle = NULL;
-    IHTMLDocument2_get_title(pDoc, &bTitle);
-    IHTMLDocument2_Release(pDoc);
-    if (bTitle) {
-        char title[128];
-        WideCharToMultiByte(CP_UTF8, 0, bTitle, -1, title, sizeof(title), NULL, NULL);
-        SysFreeString(bTitle);
-        int rfs,rmw,rln,wrap;
-        if (sscanf_s(title,"%d,%d,%d,%d",&rfs,&rmw,&rln,&wrap)!=4) return;
-        g_settings.wordWrap=wrap!=0;
-        save_setting_int("WordWrap",g_settings.wordWrap);
-        save_setting_int("FontSize", rfs);
-        save_setting_int("MaxWidth", rmw);
-        save_setting_int("LineNumbers", rln);
-        save_setting_int("RawFontSize", g_settings.rawFontSize);
-        save_setting_str("RawFontName", g_settings.rawFontName);
-    }
+static void save_current_settings(MDViewData* d) {
+    if (!g_iniPath[0]) return;
+    MDViewHtmlState st;
+    if (!get_html_state(d, &st)) return;
+    g_settings.fontSize = st.fontSize;
+    g_settings.maxWidth = st.maxWidth;
+    g_settings.lineNums = st.lineNums;
+    g_settings.wordWrap = st.wordWrap != 0;
+    g_settings.tocPersistent = st.tocPersistent != 0;
+    save_setting_int("FontSize", g_settings.fontSize);
+    save_setting_int("MaxWidth", g_settings.maxWidth);
+    save_setting_int("LineNumbers", g_settings.lineNums);
+    save_setting_int("WordWrap", g_settings.wordWrap);
+    save_setting_int("TOCPersistent", g_settings.tocPersistent);
+    save_setting_int("RawFontSize", g_settings.rawFontSize);
+    save_setting_str("RawFontName", g_settings.rawFontName);
 }
 
 static int load_file_into_existing_view(MDViewData* d, const char* fileUtf8) {
@@ -6177,10 +6188,19 @@ static int load_file_into_existing_view(MDViewData* d, const char* fileUtf8) {
     }
 
     dark = resolve_color_theme(d->listerFlags);
-    build_css(&cssBuf);
     MDViewHtmlState state;
     int wrap=g_settings.wordWrap;
-    if (get_html_state(d,&state)) { d->viewMode=(ViewMode)state.viewMode; wrap=state.wordWrap; }
+    if (get_html_state(d,&state)) {
+        d->viewMode=(ViewMode)state.viewMode;
+        wrap=state.wordWrap;
+        g_settings.fontSize=state.fontSize;
+        g_settings.maxWidth=state.maxWidth;
+        g_settings.lineNums=state.lineNums;
+        g_settings.wordWrap=state.wordWrap;
+        g_settings.tocPersistent=state.tocPersistent;
+        g_settings.tocVisible=state.tocPersistent ? state.tocVisible : 0;
+    }
+    build_css(&cssBuf);
     build_js(&jsBuf,d->viewMode,wrap);
     ui = get_ui();
 
@@ -6248,7 +6268,7 @@ static LRESULT CALLBACK ContainerWndProc(HWND hwnd, UINT msg, WPARAM wP, LPARAM 
         if(d){
             KillTimer(hwnd, MDVIEW_SYNC_TIMER_ID);
             /* Save settings to INI before closing */
-            save_current_settings(d->pBrowser);
+            save_current_settings(d);
             if(d->hwndIEServer && d->origIEProc){
         mdview_set_window_ptr(d->hwndIEServer, GWLP_WNDPROC, (LONG_PTR)d->origIEProc);
                 RemovePropW(d->hwndIEServer, L"MDViewData");

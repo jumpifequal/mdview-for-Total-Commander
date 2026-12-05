@@ -74,7 +74,7 @@ The repository includes a dedicated `ReleaseXP|Win32` Visual Studio configuratio
 - **TC copy as text support** - Total Commander "Copy as text" exports only the rendered markdown text, without the viewer status overlays
 - **Expand / collapse** - long code blocks and blockquotes are collapsed by default with a "Show more" button
 - **Raw HTML collapsible sections** - block-level `<details>` / `<summary>` sections are preserved, with a viewer fallback for older MSHTML engines that do not implement native HTML5 details controls
-- **Persistent settings** - font size, theme, line numbers, and raw view settings are saved and restored between sessions
+- **Persistent settings** - font size, theme, line numbers, fit-to-window state, an optional persistent table of contents, and raw view settings are saved and restored between sessions
 - **Print support** - `Ctrl+P` renders a clean printable version
 - **Progress bar** - subtle reading position indicator at the top of the viewport
 - **Full window resize** - content fills the viewport correctly when the lister window is resized or maximised
@@ -124,6 +124,21 @@ The dedicated Windows XP build displays fenced Mermaid source.
 ## Math
 
 Use `$…$` for inline math and `$$…$$` on one line or on separate delimiter lines for display math. The HTML renderer supports fractions, square roots, subscripts, superscripts, sums, integrals, common Greek letters and operators, and display tags such as `\tag{2}`. Formulas remain selectable, and unsupported expressions retain their source. The renderer is self-contained and does not require MathML, JavaScript, or downloaded fonts.
+
+## Settings
+
+The viewer stores its state under `[MDView]` in the plugin INI when the lister closes:
+
+| Key | Meaning |
+| --- | --- |
+| `FontSize` | Document font size in pixels |
+| `LineNumbers` | `1` shows line numbers in code blocks |
+| `MaxWidth` | `0` fits the content to the window; a positive value fixes the content width |
+| `TOCPersistent` | `1` keeps the table of contents open across files and sessions |
+| `WordWrap` | `1` wraps source lines in Code and Split view |
+| `RawFontSize`, `RawFontName` | Font of the source pane |
+
+Enable **Keep** in the table-of-contents header to keep the panel open across files and sessions. While it is enabled, `Esc` leaves the TOC open and closes the viewer; the search bar and help still close first. The panel itself is toggled with `Ctrl+T`.
 
 ## Color settings
 
@@ -177,7 +192,7 @@ Keep the `Themes` folder beside the installed plugin. Palettes use the existing 
 | `F3`               | Find next                         |
 | `Shift` `F3`       | Find previous                     |
 | `F7`               | Open find, or find next when the bar already has a query |
-| `Esc`              | Close find bar, TOC, or help; otherwise close viewer |
+| `Esc`              | Close find bar or help; close TOC unless Keep is checked; otherwise close viewer |
 | `F1`               | Show shortcut reference           |
 
 Press `F1` inside the viewer for an on-screen reference.
