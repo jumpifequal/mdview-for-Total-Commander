@@ -19,6 +19,7 @@
  *   Ctrl+W             Toggle source word wrap
  *   Ctrl+Y             Sync split-view panes around the current visible location
  *   F1                 Show keyboard shortcuts help
+ *   F2                 Reload file from disk
  *   CTRL-F             Find in page (with highlighting)
  *   Shift+F3           Find in page (reverse)
  *   F3				    Find next
@@ -121,6 +122,8 @@ struct MDViewData {
     size_t        rawCharCount;  /* UTF-8 codepoint count for raw markdown */
     char*         mdUtf8;        /* raw markdown (UTF-8), owned */
     char*         currentFile;   /* current file path (UTF-8), owned */
+    int           reloadRequested; /* set by F2, handled by the timer */
+    int           reloadInProgress; /* guards against recursive reload from message pumping */
 };
 
 static int load_file_into_existing_view(MDViewData*, const char*);
@@ -941,6 +944,12 @@ static LRESULT CALLBACK IEServerSubclassProc(HWND hwnd, UINT msg, WPARAM wP, LPA
                 exec_js(d->pBrowser, L"hkf(1)");
             else
                 exec_js(d->pBrowser, L"hkf(0)");
+            return 0;
+        }
+        /* F2: reload the current file from disk.
+           Deferred to the container timer because reloading pumps messages. */
+        if (wP == VK_F2 && !ctrl && !shift && !(GetKeyState(VK_MENU) & 0x8000)) {
+            if (!(lP & (1 << 30))) d->reloadRequested = 1;
             return 0;
         }
         
@@ -5948,6 +5957,7 @@ static const char* get_ui(void) {
 
     "<div class=\"hrow\"><span>Close find / TOC / help</span><span class=\"hkeys\"><span class=\"kc\">Esc</span></span></div>"
     "<div class=\"hrow\"><span>This help</span><span class=\"hkeys\"><span class=\"kc\">F1</span></span></div>"
+    "<div class=\"hrow\"><span>Reload file from disk</span><span class=\"hkeys\"><span class=\"kc\">F2</span></span></div>"
     "<div class=\"help-sep\"></div>"
 
     "<div class=\"help-foot\">MDView v" MDVIEW_VERSION " &middot; Settings auto-saved &middot; Press Esc to close</div>"
@@ -6214,10 +6224,22 @@ static int load_file_into_existing_view(MDViewData* d, const char* fileUtf8) {
     if (d->mdUtf8) free(d->mdUtf8);
     d->mdUtf8 = md;
     d->rawCharCount = utf8_char_count(md);
-    if (d->currentFile) free(d->currentFile);
-    d->currentFile = mdview_strdup(fileUtf8);
+    {
+        /* Duplicate first: fileUtf8 may point at d->currentFile (reload) */
+        char* newFile = mdview_strdup(fileUtf8);
+        if (d->currentFile) free(d->currentFile);
+        d->currentFile = newFile;
+    }
 
     return LISTPLUGIN_OK;
+}
+
+/* Re-read the current file from disk (F2) */
+static void reload_current_file(MDViewData* d) {
+    if (!d || !d->pBrowser || !d->currentFile || !d->currentFile[0]) return;
+    if (load_file_into_existing_view(d, d->currentFile) != LISTPLUGIN_OK) {
+        exec_js(d->pBrowser, L"toast('Reload failed')");
+    }
 }
 
 static LRESULT CALLBACK ContainerWndProc(HWND hwnd, UINT msg, WPARAM wP, LPARAM lP) {
@@ -6233,9 +6255,23 @@ static LRESULT CALLBACK ContainerWndProc(HWND hwnd, UINT msg, WPARAM wP, LPARAM 
             if (d->hwndIEServer) SetFocus(d->hwndIEServer);
         }
         return 0;
+    case WM_KEYDOWN:
+        if (d && wP == VK_F2 && !(lP & (1 << 30)) &&
+            !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000) &&
+            !(GetKeyState(VK_MENU) & 0x8000)) {
+            d->reloadRequested = 1;
+            return 0;
+        }
+        break;
     case WM_TIMER:
         if (d && wP == MDVIEW_SYNC_TIMER_ID && d->pBrowser) {
             handle_pending_link_command(d);
+            if (d->reloadRequested && !d->reloadInProgress) {
+                d->reloadRequested = 0;
+                d->reloadInProgress = 1;
+                reload_current_file(d);
+                d->reloadInProgress = 0;
+            }
             DWORD now=GetTickCount();
             if (now-d->themeCheck>=1000) {
                 d->themeCheck=now;
