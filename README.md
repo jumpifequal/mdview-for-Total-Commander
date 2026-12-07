@@ -78,7 +78,7 @@ The repository includes a dedicated `ReleaseXP|Win32` Visual Studio configuratio
 - **Print support** - `Ctrl+P` renders a clean printable version
 - **Progress bar** - subtle reading position indicator at the top of the viewport
 - **Full window resize** - content fills the viewport correctly when the lister window is resized or maximised
-- **Respect Total Commander interaction patterns** where applicable. Keys `1..9`, `N`, and `P` are forwarded according to the lister concept, `F3` / `Shift+F3` continue in-page search, `F7` opens search or advances an existing query, and TC menu commands such as Copy, Select all, Print, and scroll-percent are wired through the WLX command callbacks
+- **Respect Total Commander interaction patterns** where applicable. Keys `1..9`, `N`, and `P` are forwarded according to the lister concept, `F3` / `Shift+F3` continue in-page search, `F7` opens search or advances an existing query, `F2` reloads the current file from disk, and TC menu commands such as Copy, Select all, Print, and scroll-percent are wired through the WLX command callbacks
 - No temporary HTML files are created; everything stays in memory
 - Support for mixed Markdown and HTML content
 
@@ -179,6 +179,7 @@ Keep the `Themes` folder beside the installed plugin. Palettes use the existing 
 | `F7`               | Open find, or find next when the bar already has a query |
 | `Esc`              | Close find bar, TOC, or help; otherwise close viewer |
 | `F1`               | Show shortcut reference           |
+| `F2`               | Reload file from disk |
 
 Press `F1` inside the viewer for an on-screen reference.
 
@@ -274,6 +275,7 @@ MDView implements a subset of CommonMark and GitHub Markdown in the built-in par
 - **`<details>` support may use a viewer fallback.** On older MSHTML engines, collapsible sections are emulated in script rather than provided natively by the browser control.
 - **Mermaid support is intentionally partial.** See [Mermaid Support](#mermaid-support) for the supported diagram families. Other Mermaid syntaxes fall back to the original source block.
 - **Mermaid on Windows XP.** XP builds show Mermaid blocks as fenced source.
+- **`F2` is the reload key for lister plugins.** Total Commander does not forward its `File > Reload file` command to lister plugins, so the file is re-read with `F2`.
 - **Directives such as `[TOC]` and footnotes are not fully implemented.** They may render as ordinary text rather than as generated navigation or note structures.
 - **Compact changelog entries are a readability extension.** Lines such as `-add:` and `-fix:` render on separate lines when consecutive; use standard `- item` syntax when portable Markdown list semantics are required.
 - **The parser is not a full spec-compliance engine.** Edge cases involving deeply nested emphasis, exotic HTML/Markdown interactions, or advanced extension syntax may differ from CommonMark/GFM behavior.
