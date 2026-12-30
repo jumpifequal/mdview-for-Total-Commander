@@ -1777,14 +1777,14 @@ static int html_block_delta(const char* line, const char* tag) {
 
 #include "mdview_autolink.inc"
 
-static int is_underscore_boundary(unsigned char ch) {
-    return isspace(ch) || ispunct(ch);
-}
+#include "mdview_emphasis.inc"
 
 static void parse_inline_impl(StrBuf* sb, const char* t, size_t len, const char* currentFile,
                               const MdReferenceMap* refs, int allowLinks) {
     size_t i = 0;
     int rawLink=0, rawCode=0;
+    EmphList emph = {0};
+    const size_t base = sb->len;
     while (i < len) {
         size_t htmlEnd = 0, consumed;
         int linkAllowed=allowLinks && !rawLink && !rawCode;
@@ -1947,64 +1947,22 @@ static void parse_inline_impl(StrBuf* sb, const char* t, size_t len, const char*
         }
         /* Strikethrough ~~text~~ */
         if (t[i]=='~'&&i+1<len&&t[i+1]=='~') {
-            size_t s2=i+2,e2=s2; while(e2+1<len&&!(t[e2]=='~'&&t[e2+1]=='~'))e2++;
+            size_t s2=i+2,e2=find_pair(t,len,s2,'~');
             if(e2+1<len){ sb_append(sb,"<del>"); parse_inline_impl(sb,t+s2,e2-s2,currentFile,refs,linkAllowed); sb_append(sb,"</del>"); i=e2+2; continue; }
         }
         /* Highlight ==text== */
         if (t[i]=='='&&i+1<len&&t[i+1]=='=') {
-            size_t s2=i+2,e2=s2; while(e2+1<len&&!(t[e2]=='='&&t[e2+1]=='='))e2++;
+            size_t s2=i+2,e2=find_pair(t,len,s2,'=');
             if(e2+1<len&&e2>s2){ sb_append(sb,"<span class=\"mdv-highlight\">"); parse_inline_impl(sb,t+s2,e2-s2,currentFile,refs,linkAllowed); sb_append(sb,"</span>"); i=e2+2; continue; }
         }
-        /* Underscore emphasis requires delimiters at the edges of the text. */
-        if (t[i]=='_') {
-            size_t start=i+1;
-            while (start<len && t[start]=='_') ++start;
-            size_t width=start-i;
-            if (width<=3 && start<len && !isspace((unsigned char)t[start]) &&
-                (i==0 || is_underscore_boundary((unsigned char)t[i-1]))) {
-                size_t end=start;
-                while (end<len) {
-                    if (t[end]=='\\' && end+1<len && (t[end+1]=='_' || t[end+1]=='\\')) {
-                        end+=2;
-                        continue;
-                    }
-                    if (t[end]!='_') { ++end; continue; }
-                    size_t after=end+1;
-                    while (after<len && t[after]=='_') ++after;
-                    if (after-end==width && !isspace((unsigned char)t[end-1]) &&
-                        (after==len || is_underscore_boundary((unsigned char)t[after]))) {
-                        if (width>=2) sb_append(sb,"<strong>");
-                        if (width!=2) sb_append(sb,"<em>");
-                        parse_inline_impl(sb,t+start,end-start,currentFile,refs,linkAllowed);
-                        if (width!=2) sb_append(sb,"</em>");
-                        if (width>=2) sb_append(sb,"</strong>");
-                        i=after;
-                        break;
-                    }
-                    end=after;
-                }
-                if (end<len) continue;
-            }
+        /* Emphasis: written as text now, paired by emph_finish() */
+        if (t[i]=='*' || t[i]=='_') {
+            size_t width=1;
+            while (i+width<len && t[i+width]==t[i]) ++width;
+            emph_push(&emph,t,len,i,width,sb->len-base);
             sb_append_slice(sb,t+i,width);
-            i=start;
+            i+=width;
             continue;
-        }
-        /* Bold+Italic ***text*** */
-        if (t[i]=='*'&&i+2<len&&t[i+1]==t[i]&&t[i+2]==t[i]) {
-            char m=t[i]; size_t s3=i+3,e3=s3;
-            while(e3+2<len&&!(t[e3]==m&&t[e3+1]==m&&t[e3+2]==m))e3++;
-            if(e3+2<len){ sb_append(sb,"<strong><em>"); parse_inline_impl(sb,t+s3,e3-s3,currentFile,refs,linkAllowed); sb_append(sb,"</em></strong>"); i=e3+3; continue; }
-        }
-        /* Bold **text** */
-        if (t[i]=='*'&&i+1<len&&t[i+1]==t[i]) {
-            char m=t[i]; size_t s2=i+2,e2=s2;
-            while(e2+1<len&&!(t[e2]==m&&t[e2+1]==m))e2++;
-            if(e2+1<len&&e2>s2){ sb_append(sb,"<strong>"); parse_inline_impl(sb,t+s2,e2-s2,currentFile,refs,linkAllowed); sb_append(sb,"</strong>"); i=e2+2; continue; }
-        }
-        /* Italic *text* */
-        if (t[i]=='*'&&i+1<len&&t[i+1]!=t[i]&&t[i+1]!=' ') {
-            char m=t[i]; size_t s1=i+1,e1=s1; while(e1<len&&t[e1]!=m)e1++;
-            if(e1<len&&e1>s1&&t[e1-1]!=' '){ sb_append(sb,"<em>"); parse_inline_impl(sb,t+s1,e1-s1,currentFile,refs,linkAllowed); sb_append(sb,"</em>"); i=e1+1; continue; }
         }
         if (linkAllowed && (consumed=append_autolink(sb,t,len,i,1))!=0) {
             i+=consumed;
@@ -2034,6 +1992,7 @@ static void parse_inline_impl(StrBuf* sb, const char* t, size_t len, const char*
         /* Plain char */
         sb_append_esc(sb,&t[i],1); i++;
     }
+    emph_finish(&emph,sb,base);
 }
 
 static void parse_inline(StrBuf* sb, const char* t, size_t len, const char* currentFile,
@@ -2247,6 +2206,13 @@ static int interrupts_lazy_text(const Lines* lines, int i) {
            footnote_definition(lines->lines[i]) ||
            (i+1<lines->count && strchr(p,'|') && is_table_sep(lines->lines[i+1])) ||
            (*p=='$' && math_block_end(lines,i)>=i);
+}
+
+/* The text after a list marker starts a paragraph, not a nested block. */
+static int starts_plain_text(const char* p) {
+    p=skip_indent(p);
+    return *p && !atx_heading_level(p) && *p!='>' && !is_ul(p) && !is_ol(p) && !is_hr(p) &&
+           !fence_length(p) && !html_block_name(p) && *p!='|';
 }
 
 static void collect_footnotes(const Lines* lines, MdFootnotes* notes) {
@@ -2621,9 +2587,18 @@ static char* md_to_html_inner(const char* markdown, const char* currentFile,
                     int task=0,chk=0;
                     if(strncmp(ic,"[ ] ",4)==0){task=1;ic+=4;}
                     else if(strncmp(ic,"[x] ",4)==0||strncmp(ic,"[X] ",4)==0){task=1;chk=1;ic+=4;}
-                    sb_append(&sb,"<li"); sb_append_line_attr(&sb, offset+i); sb_append(&sb, ">");
+                    /* Following lines of the item's first paragraph belong to the same inline text,
+                       so emphasis and code spans may continue on them. */
+                    int itemLine=i; StrBuf item; sb_init(&item); sb_append(&item,ic); i++;
+                    if(starts_plain_text(ic)) while(i<limit){
+                        const char* nl=lines.lines[i]; const char* nt=skip_indent(nl);
+                        if(!*nt || (get_indent(nl)<=bi+1 && !ordered)) break;
+                        if(interrupts_lazy_text(&lines,i) || is_dash_separator(nt) || is_compact_changelog_entry(nt)) break;
+                        sb_append(&item,"\n"); sb_append(&item,nt); i++;
+                    }
+                    sb_append(&sb,"<li"); sb_append_line_range_attr(&sb, offset+itemLine, offset+i-1); sb_append(&sb, ">");
                     if(task) sb_append(&sb,chk?"<input type=\"checkbox\" checked disabled> ":"<input type=\"checkbox\" disabled> ");
-                    parse_inline(&sb,ic,strlen(ic),currentFile,&refs); i++;
+                    parse_inline(&sb,item.data,item.len,currentFile,&refs); free(item.data);
                     StrBuf nest; sb_init(&nest); int hn=0, nestLine=i;
                     while(i<limit){ const char* nl=lines.lines[i]; int ni=get_indent(nl); const char* nt=skip_indent(nl);
                         if(nt[0]=='\0'){if(i+1<limit&&get_indent(lines.lines[i+1])>bi+1){sb_append(&nest,"\n");i++;hn=1;continue;}break;}
