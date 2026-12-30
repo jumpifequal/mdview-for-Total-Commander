@@ -2,6 +2,14 @@
 
 Equations with two-dimensional glyph positioning.
 
+Conditional probability with hats, vertical bars and blank lines inside the delimiters
+
+$$
+
+P(\hat{Y} = Y\vert PN(\hat{Y}\vert X) = p) = p,\forall p \in [0,1]\tag{1}
+
+$$
+
 Nested fraction and equation number
 
 $$

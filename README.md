@@ -1,4 +1,4 @@
-# MDView 3.9.7
+# MDView 3.9.8
 
 **A Markdown viewer plugin for Total Commander.**
 
@@ -123,7 +123,7 @@ The dedicated Windows XP build displays fenced Mermaid source.
 
 ## Math
 
-Use `$…$` for inline math and `$$…$$` on one line or on separate delimiter lines for display math. The HTML renderer supports fractions, square roots, subscripts, superscripts, sums, integrals, common Greek letters and operators, and display tags such as `\tag{2}`. Formulas remain selectable, and unsupported expressions retain their source. The renderer is self-contained and does not require MathML, JavaScript, or downloaded fonts.
+Use `$…$` for inline math and `$$…$$` on one line or on separate delimiter lines for display math. Blank lines are allowed immediately after the opening delimiter and before the closing delimiter. The HTML renderer supports fractions, square roots, subscripts, superscripts, sums, integrals, common Greek letters and operators, hats (`\hat{Y}`), vertical bars (`\vert`), and display tags such as `\tag{2}`. Formulas remain selectable, and unsupported expressions retain their source. The renderer is self-contained and does not require MathML, JavaScript, or downloaded fonts.
 
 ## Color settings
 
@@ -184,7 +184,7 @@ Press `F1` inside the viewer for an on-screen reference.
 
 ## Version
 
-Source version is **MDView 3.9.7**.
+Source version is **MDView 3.9.8**.
 
 ## Download
 
@@ -192,8 +192,8 @@ Use the [Releases page](../../releases) to choose the package for your system.
 
 | Package | Plugin files |
 | --- | --- |
-| `WLX_mdview_TC-plugin_v3.9.7.zip` | `mdview.wlx` for 32-bit Total Commander and `mdview.wlx64` for 64-bit Total Commander |
-| `WLX_mdviewXP_TC-plugin_v3.9.7.zip` | `mdview_xp.wlx` for 32-bit Total Commander on Windows XP SP3 |
+| `WLX_mdview_TC-plugin_v3.9.8.zip` | `mdview.wlx` for 32-bit Total Commander and `mdview.wlx64` for 64-bit Total Commander |
+| `WLX_mdviewXP_TC-plugin_v3.9.8.zip` | `mdview_xp.wlx` for 32-bit Total Commander on Windows XP SP3 |
 
 ## Installation
 

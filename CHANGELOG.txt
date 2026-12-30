@@ -1,3 +1,7 @@
+v3.9.8
+- fix: allow blank lines around display math inside double-dollar delimiters
+- add: render \hat and \vert in selectable math expressions
+
 v3.9.7
 - fix: require matching underscore emphasis delimiters at text boundaries and preserve internal underscores
 

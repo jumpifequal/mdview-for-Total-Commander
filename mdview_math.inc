@@ -25,7 +25,7 @@ static int math_atom(MathParser* m, StrBuf* sb) {
         {"approx","&asymp;"},{"to","&rarr;"},{"rightarrow","&rarr;"},{"partial","&part;"},
         {"nabla","&nabla;"},{"forall","&forall;"},{"exists","&exist;"},{"in","&isin;"},
         {"sin","sin"},{"cos","cos"},{"tan","tan"},{"log","log"},{"ln","ln"},{"exp","exp"},
-        {"quad","&emsp;"},{"qquad","&emsp;&emsp;"}
+        {"vert","|"},{"quad","&emsp;"},{"qquad","&emsp;&emsp;"}
     };
     const char* start;
     char cmd[24];
@@ -102,6 +102,10 @@ static int math_atom(MathParser* m, StrBuf* sb) {
         sb_append(sb,"</span><span>");
         result = result && math_atom(m,sb);
         sb_append(sb,"</span></span>");
+    } else if (strcmp(cmd,"hat") == 0) {
+        sb_append(sb,"<span class=\"mdv-math-hat\"><span>&#710;</span>");
+        result = math_atom(m,sb);
+        sb_append(sb,"</span>");
     } else if (strcmp(cmd,"sqrt") == 0) {
         sb_append(sb,"<span class=\"mdv-math-root\"><span class=\"mdv-math-radical\">&radic;</span><span class=\"mdv-math-radicand\">");
         result = math_atom(m,sb);

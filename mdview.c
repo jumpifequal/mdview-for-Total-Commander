@@ -2197,14 +2197,21 @@ static int math_block_end(const Lines* lines, int i) {
         while (*end==' ' || *end=='\t') ++end;
         return *end ? -1 : i;
     }
+    int has_formula=0, trailing_blank=0;
     for (int j=i+1;j<lines->count;j++) {
         const char* line=skip_indent(lines->lines[j]);
-        if (!*line || strncmp(line,"```",3)==0 || strncmp(line,"~~~",3)==0) break;
+        if (!*line) {
+            if (has_formula) trailing_blank=1;
+            continue;
+        }
+        if (strncmp(line,"```",3)==0 || strncmp(line,"~~~",3)==0) break;
         if (line[0]=='$' && line[1]=='$') {
             line+=2;
             while (*line==' ' || *line=='\t') ++line;
-            if (!*line) return j;
+            if (!*line) return has_formula || j==i+1 ? j : -1;
         }
+        if (trailing_blank) break;
+        has_formula=1;
     }
     return -1;
 }
@@ -3039,6 +3046,8 @@ static void build_css(StrBuf* sb) {
     ".mdv-math-display{text-align:center;margin:1em 0;position:relative;overflow:auto;padding:0 2.5em}"
     ".mdv-math-tag{position:absolute;right:.5em;top:50%;margin-top:-.8em}"
     ".mdv-math-bin{padding:0 .18em}"
+    ".mdv-math-hat{display:inline-block;position:relative;padding-top:.28em}"
+    ".mdv-math-hat>span{position:absolute;top:0;left:.06em;width:100%;text-align:center;line-height:1}"
     ".mdv-math-frac,.mdv-math-limits,.mdv-math-scripts{display:inline-block;vertical-align:middle;text-align:center;line-height:1.08}"
     ".mdv-math-frac{font-size:.9em;margin:0 .13em}"
     ".mdv-math-frac>span,.mdv-math-limits>span,.mdv-math-scripts>span{display:block;padding:.08em .12em}"
